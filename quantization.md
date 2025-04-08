@@ -1,11 +1,11 @@
 
 
 
-## 量化
+# Uniform量化
 
 **量化的主要好处：（1）减少模型的权重的内存占用；（2）减少计算过程中对内存带宽的需求。**
 
-### 基本原理
+## 基本原理
 将浮点矩阵量化到$k$位的int类型，就是做一个映射函数，即
 $$
 f(x) = x/s - z
@@ -26,7 +26,7 @@ $$
 
 
 
-### 量化粒度
+## 量化粒度
 
 最大最小值映射是最基本的，现在的方法主要是基于激活进行优化，使得 $||WX-W_QX||$误差最小。 
 
@@ -37,14 +37,14 @@ $$
 **per-group quantization:** 对上面进行折中，将多个通道形成一个group，然后一个group使用一个scale和zero，例如一般使用128作为group的大小。也可以是多个元素形成一个group，即比per-channel粒度更小。
 
 
-### 量化种类
-#### 按量化的数据类型
+## 量化种类
+### 按量化的数据类型
 1.只量化权重：在计算是需要先将权重反量化为激活的类型，然后计算。              
         
 2.权重+激活量化：在计算时不需要反量化，而是将激活也量化为权重的类型，然后进行计算。
 
 
-#### 按量化的时间
+### 按量化的时间
 1.PTQ (post training quantization)，在模型训练完成后量化。
 
 2.QAT (quantization aware training)，在训练过程中量化。
@@ -65,14 +65,14 @@ x_fq = (x_fq - zp) * scale
 # https://pytorch.org/blog/quantization-aware-training/
 ```
 
-### 基本步骤
+## 基本步骤
 1.使用量化函数对输入的tensor进行量化，将每个元素量化到intk的范围内。          
 2.对量化的权重进行打包，使得一个32位的int可以存储多个intk的值。                      
 3.使用量化的权重进行计算。可以先对量化的权重进行反量化，然后再进行计算，但是这样无法得到实际的计算加速。**为了得到实际的计算加速，我们需要实现相应的计算kernel，能够直接读取量化的权重，与输入进行计算。**   
 
 
 
-### 总结表
+## 总结表
 
 |方法|类型|核心点|优缺点|是否需要校验数据集|
 |---|---|---|---|---|
@@ -85,7 +85,7 @@ x_fq = (x_fq - zp) * scale
 
 
 
-### 参考
+## 参考
 
 https://huggingface.co/docs/transformers/quantization/overview
 
@@ -99,7 +99,9 @@ https://github.com/AutoGPTQ/AutoGPTQ/blob/main/auto_gptq/nn_modules/qlinear/qlin
 
 
 
-## llm.int8()
+## 方法
+
+### llm.int8()
 
 该方法的核心思想是将离群值分解出来，不进行量化，从而保证模型的精度。                                                       
 对于一个输入$X \in R^{s\times h}$ 和一个权重 $W\in R^{h\times o}$，那么其进行乘法得到输出，即
@@ -136,7 +138,7 @@ https://arxiv.org/pdf/2208.07339
 
 
 
-## SmoothQuant
+### SmoothQuant
 
 根据llm.int8()，激活的部分离群值更加重要。但是llm.int8()实现的分离式计算很难取得真正的计算加速。经过AWQ的论文测量，llm.int8()的速度总是比f16的计算速度慢，只能取得内存方面的优化。
 
@@ -159,14 +161,14 @@ $$
 
 取得了和llm.int8()相似的精度和内存优化，并获得了实际的加速，比f16更快，得益于整数乘法更快。**按照其论文的量化方案，attention计算也是整数，所以kv-cache也是整数？**
 
-### 参考
+#### 参考
 
 https://arxiv.org/pdf/2211.10438
 
 
 
 
-## AWQ
+### AWQ
 和SmoothQuant类似，利用了scaling和激活离群值对应的通道更重要的思想。但是SmoothQuant是激活和权重都量化，核心观点是通过scaling将激活量化的部分困难转移到权重上面，而AWQ是只量化权重，通过scaling减少权重量化的损失。
 
 $$
@@ -203,7 +205,7 @@ $$
 $\alpha$是超参数，通过grid search得到。上面选择scaling的方法使用$X$的幅值作为标准，所以越大的通道（离群值），其scaling的参数越大，所以是Activation Aware。这里离群值通道一般都是大于1的，但是对于非离群值的通道，可能小于1。
 
 
-### 参考
+#### 参考
 
 https://arxiv.org/pdf/2306.00978
 
@@ -211,7 +213,7 @@ auto scaling的代码: https://github.com/mit-han-lab/llm-awq/blob/main/awq/quan
 
 
 
-## GPTQ
+### GPTQ
 
 按照该算法的发展来历，依次介绍OBD->OBS->OBQ->GPTQ。
 1. OBD (Optimal Brain Damage)
@@ -458,7 +460,7 @@ auto scaling的代码: https://github.com/mit-han-lab/llm-awq/blob/main/awq/quan
 
 
 
-## HQQ量化
+### HQQ量化
 hqq属于calibration-free的量化方法，即其不需要像GPTQ一样使用矫正数据集，直接对权重进行优化，使得权重的误差变化最小。在线性量化的情况下，目标就是找到scale和zero，即
 $$
 \argmin_{z,s} \phi (W-Q^{-1}_{z,s}(Q_{z,s}(W))) \\
@@ -467,7 +469,7 @@ Q^{-1}_{z,s}(W_q) = s(W_q+z)
 $$
 其中$\phi(*)$用于衡量量化误差，一般使用$l_2$范数来衡量量化权重的误差。但是$l_2$范数无法很好地建模离群值的分布，所以hqq采用$l_{p<1}$范数。由于$l_{p<1}$范数是非凸函数，所以需要格外的求解方案。hqq采用`Half-Quadratic solver`进行求解。
 
-### Half-Quadratic solver
+#### Half-Quadratic solver
 
 待学习
 
@@ -484,6 +486,20 @@ https://mobiusml.github.io/hqq_blog/
 
 
 
-## GGUF量化
+### GGUF量化
 
 
+# Non-Uniform 量化
+
+## 基本原理
+
+根据权重的分布，找到$k (k=2^n)$个中心点，每个权重就属于一个中心点。n就是量化的位。
+
+例如对于1000个权重，量化为4bit，就是找到16个中心点，可以通过将1000个权重进行k-means聚类得到。然后量化后每个权重存储的就是一个index，表示属于第几个中心点，这个index就可以使用4bit来存储。然后，计算时，就通过index反量化回对应的中心点的值进行计算。
+
+
+## 方法
+
+### SqueezeLLM
+
+https://arxiv.org/abs/2306.07629
